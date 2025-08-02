@@ -53,16 +53,24 @@
 ;; @param valuation: The total value of the property in microSTX.
 ;; @param shares: The total number of shares to issue.
 (define-public (initialize-property (valuation uint) (shares uint))
-    (begin
+    (let
+        (
+            (validated-valuation (if (and (> valuation u0) (>= valuation shares)) valuation u0))
+            (validated-shares (if (> shares u0) shares u0))
+            (calculated-price (if (and (> validated-valuation u0) (> validated-shares u0)) 
+                                (/ validated-valuation validated-shares) u0))
+        )
         (asserts! (is-eq tx-sender CONTRACT_OWNER) (err ERR_NOT_AUTHORIZED))
         (asserts! (not (var-get property-initialized)) (err ERR_PROPERTY_NOT_INITIALIZED))
-        (asserts! (> shares u0) (err ERR_ZERO_SHARES))
+        (asserts! (> validated-shares u0) (err ERR_ZERO_SHARES))
+        (asserts! (> validated-valuation u0) (err ERR_INVALID_VALUATION))
+        (asserts! (> calculated-price u0) (err ERR_INVALID_VALUATION))
 
         (var-set property-initialized true)
-        (var-set total-valuation-stx valuation)
-        (var-set total-shares shares)
-        (var-set share-price-per-stx (/ valuation shares))
-        (try! (ft-mint? property-share-token shares MANAGER))
+        (var-set total-valuation-stx validated-valuation)
+        (var-set total-shares validated-shares)
+        (var-set share-price-per-stx calculated-price)
+        (try! (ft-mint? property-share-token validated-shares MANAGER))
         (ok true)
     )
 )
@@ -92,11 +100,16 @@
 ;; @desc Manager deposits rental income (dividends) into the contract.
 ;; @param amount: The amount of STX (in microSTX) to deposit.
 (define-public (deposit-dividends (amount uint))
-    (begin
+    (let
+        (
+            (validated-amount (if (> amount u0) amount u0))
+            (new-total (+ (var-get total-dividends-deposited) validated-amount))
+        )
         (asserts! (is-eq tx-sender CONTRACT_OWNER) (err ERR_NOT_AUTHORIZED))
-        (try! (stx-transfer? amount tx-sender MANAGER))
-        (var-set total-dividends-deposited (+ (var-get total-dividends-deposited) amount))
-        (print {type: "deposit-dividends", amount: amount})
+        (asserts! (> validated-amount u0) (err ERR_INVALID_AMOUNT))
+        (try! (stx-transfer? validated-amount tx-sender MANAGER))
+        (var-set total-dividends-deposited new-total)
+        (print {type: "deposit-dividends", amount: validated-amount})
         (ok true)
     )
 )
@@ -127,19 +140,23 @@
 ;; @desc Creates a new governance proposal.
 ;; @param description: A description of the proposal.
 (define-public (create-proposal (description (string-utf8 256)))
-    (let ((proposer tx-sender))
-        (asserts! (> (ft-get-balance property-share-token proposer) u0) (err ERR_NOT_AUTHORIZED))
-        (let ((proposal-id (var-get next-proposal-id)))
-            (map-set proposals proposal-id {
-                proposer: proposer,
-                description: description,
-                votes-for: u0,
-                votes-against: u0,
-                is-executed: false
-            })
-            (var-set next-proposal-id (+ proposal-id u1))
-            (ok proposal-id)
+    (let 
+        (
+            (proposer tx-sender)
+            (validated-description (if (> (len description) u0) description u""))
+            (proposal-id (var-get next-proposal-id))
         )
+        (asserts! (> (ft-get-balance property-share-token proposer) u0) (err ERR_NOT_AUTHORIZED))
+        (asserts! (> (len validated-description) u0) (err ERR_EMPTY_DESCRIPTION))
+        (map-set proposals proposal-id {
+            proposer: proposer,
+            description: validated-description,
+            votes-for: u0,
+            votes-against: u0,
+            is-executed: false
+        })
+        (var-set next-proposal-id (+ proposal-id u1))
+        (ok proposal-id)
     )
 )
 

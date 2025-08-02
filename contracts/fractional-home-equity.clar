@@ -39,7 +39,9 @@
     votes-against: uint,
     is-executed: bool
 })
-(define-map votes (tuple proposal-id uint voter principal) bool)
+
+;; Fixed: Changed tuple syntax to use named fields
+(define-map votes {proposal-id: uint, voter: principal} bool)
 
 ;; --- Initialization ---
 
@@ -78,7 +80,7 @@
         (try! (stx-transfer? price tx-sender MANAGER))
         (try! (as-contract (ft-transfer? property-share-token num-shares tx-sender sender)))
 
-        (print { type: "buy-shares", buyer: sender, shares: num-shares, cost: price })
+        (print {type: "buy-shares", buyer: sender, shares: num-shares, cost: price})
         (ok true)
     )
 )
@@ -90,7 +92,7 @@
         (asserts! (is-eq tx-sender CONTRACT_OWNER) (err ERR_NOT_AUTHORIZED))
         (try! (stx-transfer? amount tx-sender MANAGER))
         (var-set total-dividends-deposited (+ (var-get total-dividends-deposited) amount))
-        (print { type: "deposit-dividends", amount: amount })
+        (print {type: "deposit-dividends", amount: amount})
         (ok true)
     )
 )
@@ -111,7 +113,7 @@
         (try! (as-contract (stx-transfer? claimable-amount tx-sender claimant)))
         (var-set total-dividends-claimed (+ (var-get total-dividends-claimed) claimable-amount))
 
-        (print { type: "claim-dividends", claimant: claimant, amount: claimable-amount })
+        (print {type: "claim-dividends", claimant: claimant, amount: claimable-amount})
         (ok true)
     )
 )
@@ -146,16 +148,17 @@
             (voter tx-sender)
             (proposal (unwrap! (map-get? proposals proposal-id) (err ERR_PROPOSAL_NOT_FOUND)))
             (vote-weight (ft-get-balance property-share-token voter))
+            (vote-key {proposal-id: proposal-id, voter: voter})
         )
         (asserts! (not (get is-executed proposal)) (err ERR_VOTING_CLOSED))
-        (asserts! (is-none (map-get? votes { proposal-id: proposal-id, voter: voter })) (err ERR_ALREADY_VOTED))
+        (asserts! (is-none (map-get? votes vote-key)) (err ERR_ALREADY_VOTED))
         (asserts! (> vote-weight u0) (err ERR_INSUFFICIENT_BALANCE))
 
-        (map-set votes { proposal-id: proposal-id, voter: voter } true)
+        (map-set votes vote-key true)
 
         (if in-favor
-            (map-set proposals proposal-id (merge proposal { votes-for: (+ (get votes-for proposal) vote-weight) }))
-            (map-set proposals proposal-id (merge proposal { votes-against: (+ (get votes-against proposal) vote-weight) }))
+            (map-set proposals proposal-id (merge proposal {votes-for: (+ (get votes-for proposal) vote-weight)}))
+            (map-set proposals proposal-id (merge proposal {votes-against: (+ (get votes-against proposal) vote-weight)}))
         )
         (ok true)
     )
@@ -174,11 +177,11 @@
         (asserts! (not (get is-executed proposal)) (err ERR_PROPOSAL_ALREADY_EXECUTED))
         (asserts! (>= total-votes quorum) (err ERR_QUORUM_NOT_MET))
 
-        (map-set proposals proposal-id (merge proposal { is-executed: true }))
+        (map-set proposals proposal-id (merge proposal {is-executed: true}))
 
         (if (> (get votes-for proposal) (get votes-against proposal))
-            (print { type: "proposal-passed", proposal-id: proposal-id })
-            (print { type: "proposal-failed", proposal-id: proposal-id })
+            (print {type: "proposal-passed", proposal-id: proposal-id})
+            (print {type: "proposal-failed", proposal-id: proposal-id})
         )
         (ok true)
     )
@@ -209,4 +212,8 @@
 
 (define-read-only (get-my-balance (who principal))
     (ft-get-balance property-share-token who)
+)
+
+(define-read-only (get-vote-status (proposal-id uint) (voter principal))
+    (map-get? votes {proposal-id: proposal-id, voter: voter})
 )

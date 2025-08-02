@@ -19,6 +19,10 @@
 (define-constant ERR_QUORUM_NOT_MET u210)
 (define-constant ERR_PROPOSAL_ALREADY_EXECUTED u211)
 (define-constant ERR_ZERO_SHARES u212)
+(define-constant ERR_INVALID_VALUATION u213)
+(define-constant ERR_INVALID_AMOUNT u214)
+(define-constant ERR_EMPTY_DESCRIPTION u215)
+(define-constant ERR_DIVISION_BY_ZERO u216)
 
 ;; --- Fungible Token for Shares
 (define-fungible-token property-share-token)
